@@ -39,16 +39,22 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.firebase.attemptAutoGoogleSignIn
 import com.example.data.mock.MockCatalog
 import com.example.data.model.MainTab
 import com.example.data.model.MovaScreen
@@ -85,6 +91,19 @@ import com.example.ui.theme.MovaWhite
 @Composable
 fun MovaApp(vm: MovaViewModel = viewModel()) {
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        attemptAutoGoogleSignIn(
+            context = context,
+            credentialManager = credentialManager,
+            onAuthSuccess = { vm.startRemoteConfigSync() },
+            onUnauthenticated = {},
+            scope = scope
+        )
+    }
 
     MovaTheme(language = state.activeLanguage) {
         val s = LocalMovaStrings.current
@@ -311,7 +330,10 @@ fun MovaApp(vm: MovaViewModel = viewModel()) {
 
                                 MovaScreen.Auth -> AuthScreen(
                                     profile = state.profile,
-                                    onSignedIn = vm::saveProfile,
+                                    onSignedIn = { updated ->
+                                        vm.saveProfile(updated)
+                                        vm.startRemoteConfigSync()
+                                    },
                                     onBack = { vm.navigateBack() }
                                 )
 

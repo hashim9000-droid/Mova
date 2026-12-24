@@ -53,12 +53,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.credentials.CredentialManager
 import com.example.data.firebase.LegalDocRecord
+import com.example.data.firebase.onGoogleSignInClicked
+import com.example.data.firebase.signOutFromFirebase
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import com.example.data.mock.MockCatalog
 import com.example.data.model.AppSettings
 import com.example.data.model.UserProfile
@@ -393,11 +400,12 @@ fun AuthScreen(
     onBack: () -> Unit
 ) {
     val s = LocalMovaStrings.current
-    var mode by remember { mutableIntStateOf(0) } // 0=SignIn, 1=SignUp, 2=ForgotOTP
-    var name by remember { mutableStateOf(profile.name) }
-    var email by remember { mutableStateOf(profile.email) }
-    var password by remember { mutableStateOf("") }
-    var otp by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val scope = rememberCoroutineScope()
+    val firebaseUser = Firebase.auth.currentUser
+    var authError by remember { mutableStateOf<String?>(null) }
+    var isBusy by remember { mutableStateOf(false) }
 
     BackHandler(onBack = onBack)
 
@@ -414,78 +422,82 @@ fun AuthScreen(
         MovaTopAppBar(title = "", onBack = onBack)
         MovaLogo(iconSize = 52.dp, showWordmark = true)
         Text(
-            text = when (mode) {
-                1 -> s.signUp
-                2 -> s.otpTitle
-                else -> s.welcomeTitle
-            },
+            text = if (firebaseUser != null) (if (s.isArabic) "الحساب متصل بـ Firebase" else "Connected Account") else s.welcomeTitle,
             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
             color = MovaWhite,
             textAlign = TextAlign.Center
         )
         Text(
-            text = if (mode == 2) s.otpDesc else s.welcomeSubtitle,
+            text = if (firebaseUser != null) {
+                firebaseUser.email.orEmpty().ifBlank { firebaseUser.displayName.orEmpty() }
+            } else {
+                if (s.isArabic) "سجّل الدخول بحساب Google لمزامنة إعدادات TMDB وAdMob والسياسات مباشرة عبر Firebase."
+                else "Sign in with Google to sync live TMDB, AdMob, and policy updates from Firebase."
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MovaGreyText,
             textAlign = TextAlign.Center
         )
 
-        if (mode == 1) MovaField(s.fullName, name) { name = it }
-        if (mode != 2) {
-            MovaField(s.email, email) { email = it }
-            MovaField(s.password, password, isPassword = true) { password = it }
-        } else {
-            MovaField("0000", otp) { otp = it.take(4) }
+        authError?.let { err ->
+            Text(
+                text = err,
+                style = MaterialTheme.typography.bodySmall,
+                color = MovaCrimson,
+                textAlign = TextAlign.Center
+            )
         }
 
-        MovaPrimaryButton(
-            text = when (mode) {
-                1 -> s.signUp
-                2 -> s.verifyOtp
-                else -> s.signIn
-            },
-            onClick = {
-                if (mode == 2) {
-                    mode = 0
-                } else {
-                    onSignedIn(profile.copy(name = name.ifBlank { s.guestUser }, email = email, isSignedIn = true))
-                    onBack()
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        if (mode == 0) {
-            Text(
-                text = s.forgotPassword,
-                style = MaterialTheme.typography.labelLarge,
-                color = MovaCrimson,
-                modifier = Modifier.clickable { mode = 2 }
-            )
-            MovaOutlinedButton(
+        if (firebaseUser == null) {
+            MovaPrimaryButton(
                 text = s.continueWithGoogle,
+                enabled = !isBusy,
                 onClick = {
-                    onSignedIn(profile.copy(isSignedIn = true))
-                    onBack()
+                    authError = null
+                    isBusy = true
+                    onGoogleSignInClicked(
+                        context = context,
+                        credentialManager = credentialManager,
+                        onAuthSuccess = {
+                            isBusy = false
+                            val user = Firebase.auth.currentUser
+                            onSignedIn(
+                                profile.copy(
+                                    name = user?.displayName?.takeIf { it.isNotBlank() } ?: profile.name,
+                                    email = user?.email?.takeIf { it.isNotBlank() } ?: profile.email,
+                                    isSignedIn = true
+                                )
+                            )
+                            onBack()
+                        },
+                        onAuthError = { msg ->
+                            isBusy = false
+                            authError = msg
+                        },
+                        onAuthCancelled = {
+                            isBusy = false
+                        },
+                        scope = scope
+                    )
                 },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "auth_google_signin_button"
             )
+        } else {
             MovaOutlinedButton(
-                text = s.continueWithApple,
+                text = s.signOut,
+                accentColor = MovaCrimson,
+                borderColor = MovaCrimson,
                 onClick = {
-                    onSignedIn(profile.copy(isSignedIn = true))
-                    onBack()
+                    isBusy = true
+                    signOutFromFirebase(credentialManager, scope) {
+                        isBusy = false
+                        onSignedIn(profile.copy(isSignedIn = false))
+                        onBack()
+                    }
                 },
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = if (mode == 1) s.signIn else s.signUp,
-                style = MaterialTheme.typography.labelLarge,
-                color = MovaCrimson,
-                modifier = Modifier.clickable { mode = if (mode == 1) 0 else 1 }
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "auth_signout_button"
             )
         }
     }

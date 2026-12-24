@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Sync
@@ -41,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,6 +56,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.data.firebase.AdminDemoData
+import com.example.data.mock.MockCatalog
 import com.example.ui.components.MovaOutlinedButton
 import com.example.ui.components.MovaPillChip
 import com.example.ui.components.MovaPrimaryButton
@@ -255,6 +258,12 @@ fun AdminTmdbTab(
     var draft by remember(state.tmdbConfig) { mutableStateOf(state.tmdbConfig) }
     var showKey by remember { mutableStateOf(false) }
     var minRating by remember(draft.minRating) { mutableFloatStateOf(draft.minRating.toFloat()) }
+    var batchType by remember { mutableStateOf("both") }
+    var selectedYear by remember { mutableStateOf<Int?>(null) }
+    var customYearText by remember { mutableStateOf("") }
+    var selectedGenreId by remember { mutableStateOf<Int?>(null) }
+    var batchLimit by remember { mutableIntStateOf(10) }
+    var batchStatus by remember { mutableStateOf("published") }
     val regions = listOf("US", "KR", "JP", "EG", "GB", "FR", "ES", "IQ", "SA")
 
     LazyColumn(
@@ -325,6 +334,199 @@ fun AdminTmdbTab(
                         Text(
                             "${res.message} (${res.latencyMs}ms)",
                             color = if (res.success) MovaGreen else MovaCrimson,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            val customYearParsed = customYearText.trim().toIntOrNull()
+            val customYearInvalid = customYearText.isNotBlank() && (customYearParsed == null || customYearParsed !in 1900..2035)
+            val resolvedYear = if (customYearText.isNotBlank()) customYearParsed else selectedYear
+
+            AdminCard(title = if (isArabic) "إضافة أفلام ومسلسلات دفعة واحدة" else "Batch Import Movies & Series") {
+                Text(
+                    text = if (isArabic) "استورد مجموعة أعمال مباشرة من TMDB حسب السنة والنوع وأضفها إلى التطبيق دفعة واحدة مع دمج الاسم والوصف بالعربية والإنجليزية ومنع التكرار."
+                    else "Discover titles from TMDB by release year and genre, merge EN/AR metadata, skip duplicates, and add them to the app in one batch.",
+                    color = MovaGreyText,
+                    style = MaterialTheme.typography.bodySmall
+                )
+
+                Text(
+                    if (isArabic) "نوع المحتوى" else "Content Type",
+                    color = MovaGreyText,
+                    style = MaterialTheme.typography.labelSmall
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "both" to (if (isArabic) "الكل (أفلام ومسلسلات)" else "Both"),
+                        "movie" to (if (isArabic) "أفلام فقط" else "Movies"),
+                        "tv" to (if (isArabic) "مسلسلات فقط" else "Series")
+                    ).forEach { (code, label) ->
+                        MovaPillChip(
+                            label = label,
+                            selected = batchType == code,
+                            onClick = { batchType = code }
+                        )
+                    }
+                }
+
+                Text(
+                    if (isArabic) "سنة الإصدار" else "Release Year",
+                    color = MovaGreyText,
+                    style = MaterialTheme.typography.labelSmall
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MovaPillChip(
+                        label = if (isArabic) "الكل" else "All",
+                        selected = selectedYear == null && customYearText.isBlank(),
+                        onClick = {
+                            selectedYear = null
+                            customYearText = ""
+                        }
+                    )
+                    MockCatalog.years.forEach { yr ->
+                        MovaPillChip(
+                            label = yr.toString(),
+                            selected = selectedYear == yr && customYearText.isBlank(),
+                            onClick = {
+                                selectedYear = yr
+                                customYearText = ""
+                            }
+                        )
+                    }
+                }
+                AdminInputField(
+                    value = customYearText,
+                    onValueChange = { input ->
+                        customYearText = input.filter(Char::isDigit).take(4)
+                        if (customYearText.isNotBlank()) selectedYear = null
+                    },
+                    placeholder = if (isArabic) "أو أدخل سنة محددة (مثال: 2019)" else "Or enter a specific year (e.g., 2019)"
+                )
+                if (customYearInvalid) {
+                    Text(
+                        text = if (isArabic) "يرجى إدخال سنة صحيحة بين 1900 و 2035" else "Please enter a valid year between 1900 and 2035",
+                        color = MovaCrimson,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+
+                Text(
+                    if (isArabic) "التصنيف / النوع" else "Genre",
+                    color = MovaGreyText,
+                    style = MaterialTheme.typography.labelSmall
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MovaPillChip(
+                        label = if (isArabic) "كل التصنيفات" else "All Genres",
+                        selected = selectedGenreId == null,
+                        onClick = { selectedGenreId = null }
+                    )
+                    MockCatalog.genres.forEach { genre ->
+                        MovaPillChip(
+                            label = if (isArabic) genre.nameAr else genre.nameEn,
+                            selected = selectedGenreId == genre.id,
+                            onClick = { selectedGenreId = genre.id }
+                        )
+                    }
+                }
+
+                Text(
+                    if (isArabic) "عدد الأعمال في الدفعة" else "Batch Size",
+                    color = MovaGreyText,
+                    style = MaterialTheme.typography.labelSmall
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(5, 10, 15, 20).forEach { count ->
+                        MovaPillChip(
+                            label = count.toString(),
+                            selected = batchLimit == count,
+                            onClick = { batchLimit = count }
+                        )
+                    }
+                }
+
+                Text(
+                    if (isArabic) "حالة النشر" else "Publish Status",
+                    color = MovaGreyText,
+                    style = MaterialTheme.typography.labelSmall
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MovaPillChip(
+                        label = if (isArabic) "منشور مباشرة" else "Published",
+                        selected = batchStatus == "published",
+                        onClick = { batchStatus = "published" }
+                    )
+                    MovaPillChip(
+                        label = if (isArabic) "مسودة" else "Draft",
+                        selected = batchStatus == "draft",
+                        onClick = { batchStatus = "draft" }
+                    )
+                }
+
+                MovaPrimaryButton(
+                    text = if (state.isBatchImporting) {
+                        if (isArabic) "جاري الاستيراد..." else "Importing..."
+                    } else {
+                        if (isArabic) "استيراد الدفعة الآن" else "Import Batch Now"
+                    },
+                    icon = Icons.Rounded.Download,
+                    enabled = !state.isBatchImporting && !customYearInvalid,
+                    onClick = {
+                        vm.batchImportFromTmdb(
+                            apiKeyOverride = draft.apiKey,
+                            mediaType = batchType,
+                            year = resolvedYear,
+                            genreId = selectedGenreId,
+                            limit = batchLimit,
+                            status = batchStatus,
+                            isArabic = isArabic
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "admin_tmdb_batch_import_button"
+                )
+
+                if (state.isBatchImporting) {
+                    LinearProgressIndicator(
+                        progress = { state.batchImportProgress },
+                        color = MovaCrimson,
+                        trackColor = MovaObsidian,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                state.batchImportSummary?.let { summary ->
+                    val ok = state.batchImportSuccess == true
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (ok) MovaGreen.copy(alpha = 0.14f) else MovaCrimsonSoft)
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
+                            tint = if (ok) MovaGreen else MovaCrimson
+                        )
+                        Text(
+                            text = summary,
+                            color = if (ok) MovaGreen else MovaCrimson,
                             style = MaterialTheme.typography.bodySmall
                         )
                     }

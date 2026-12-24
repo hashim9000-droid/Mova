@@ -433,31 +433,44 @@ private fun ContentEditorDialog(
             }
         },
         confirmButton = {
-            MovaPrimaryButton(
-                text = if (isArabic) "حفظ" else "Save",
-                onClick = {
-                    if (title.isNotBlank()) {
-                        onSave(
-                            initial.copy(
-                                type = type,
-                                title = title,
-                                titleAr = titleAr,
-                                overview = overview,
-                                overviewAr = overviewAr,
-                                posterUrl = posterUrl,
-                                backdropUrl = backdropUrl,
-                                streamUrl = streamUrl,
-                                trailerUrl = trailerUrl,
-                                releaseYear = yearStr.toLongOrNull() ?: 2026L,
-                                rating = ratingStr.toDoubleOrNull() ?: 8.0,
-                                seasonCount = seasonsStr.toLongOrNull() ?: 0L,
-                                isFeatured = isFeatured,
-                                status = status
-                            )
-                        )
-                    }
+            var urlError by remember { mutableStateOf<String?>(null) }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                urlError?.let {
+                    Text(it, color = MovaCrimson, style = MaterialTheme.typography.labelSmall)
                 }
-            )
+                MovaPrimaryButton(
+                    text = if (isArabic) "حفظ" else "Save",
+                    onClick = {
+                        val urls = listOf(posterUrl, backdropUrl, streamUrl, trailerUrl)
+                        val invalid = urls.any { it.isNotBlank() && !it.trim().startsWith("https://", ignoreCase = true) }
+                        if (invalid) {
+                            urlError = if (isArabic) "يجب أن تبدأ جميع الروابط بـ https://" else "All URLs must start with https://"
+                            return@MovaPrimaryButton
+                        }
+                        urlError = null
+                        if (title.isNotBlank()) {
+                            onSave(
+                                initial.copy(
+                                    type = type,
+                                    title = title,
+                                    titleAr = titleAr,
+                                    overview = overview,
+                                    overviewAr = overviewAr,
+                                    posterUrl = posterUrl.trim(),
+                                    backdropUrl = backdropUrl.trim(),
+                                    streamUrl = streamUrl.trim(),
+                                    trailerUrl = trailerUrl.trim(),
+                                    releaseYear = yearStr.toLongOrNull() ?: 2026L,
+                                    rating = ratingStr.toDoubleOrNull() ?: 8.0,
+                                    seasonCount = seasonsStr.toLongOrNull() ?: 0L,
+                                    isFeatured = isFeatured,
+                                    status = status
+                                )
+                            )
+                        }
+                    }
+                )
+            }
         },
         dismissButton = {
             MovaOutlinedButton(text = if (isArabic) "إلغاء" else "Cancel", onClick = onDismiss)

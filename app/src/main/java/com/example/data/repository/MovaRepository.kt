@@ -23,6 +23,12 @@ import com.example.i18n.AppLanguage
 data class HomeFeed(
     val hero: MediaItem,
     val top10: List<MediaItem>,
+    val trendingMovies: List<MediaItem>,
+    val newMovies: List<MediaItem>,
+    val featuredMovies: List<MediaItem>,
+    val trendingSeries: List<MediaItem>,
+    val newSeries: List<MediaItem>,
+    val featuredSeries: List<MediaItem>,
     val newReleases: List<MediaItem>,
     val popularSeries: List<MediaItem>,
     val animeAndKDrama: List<MediaItem>,
@@ -50,8 +56,18 @@ class MovaRepository(
             val trending = api.getTrendingAll(key, locale).results
                 .filter { it.mediaType != "person" }
                 .map { it.toMediaItem(defaultType = MediaType.MOVIE) }
+            val trendingMovies = api.getTrendingMovies(key, locale).results
+                .map { it.toMediaItem(defaultType = MediaType.MOVIE) }
             val nowPlaying = api.getNowPlayingMovies(key, locale).results
                 .map { it.toMediaItem(defaultType = MediaType.MOVIE) }
+            val topRatedMovies = api.getTopRatedMovies(key, locale).results
+                .map { it.toMediaItem(defaultType = MediaType.MOVIE) }
+            val trendingTv = api.getTrendingTv(key, locale).results
+                .map { it.toMediaItem(defaultType = MediaType.TV) }
+            val onTheAirTv = api.getOnTheAirTv(key, locale).results
+                .map { it.toMediaItem(defaultType = MediaType.TV) }
+            val topRatedTv = api.getTopRatedTv(key, locale).results
+                .map { it.toMediaItem(defaultType = MediaType.TV) }
             val popularTv = api.getPopularTv(key, locale).results
                 .map { it.toMediaItem(defaultType = MediaType.TV) }
             val anime = api.discoverTv(
@@ -72,6 +88,12 @@ class MovaRepository(
             HomeFeed(
                 hero = hero,
                 top10 = top10,
+                trendingMovies = trendingMovies.take(12),
+                newMovies = nowPlaying.take(12),
+                featuredMovies = topRatedMovies.take(12),
+                trendingSeries = trendingTv.take(12),
+                newSeries = onTheAirTv.take(12),
+                featuredSeries = topRatedTv.take(12),
                 newReleases = nowPlaying.take(12),
                 popularSeries = popularTv.take(12),
                 animeAndKDrama = (anime.take(6) + kDrama.take(6)),
@@ -324,11 +346,19 @@ class MovaRepository(
 
     private fun mockHomeFeed(language: AppLanguage): HomeFeed {
         val items = MockCatalog.allItems(language)
+        val movies = items.filter { it.mediaType == MediaType.MOVIE }
+        val series = items.filter { it.mediaType == MediaType.TV }
         return HomeFeed(
             hero = items.first(),
             top10 = items.take(10),
+            trendingMovies = movies.sortedByDescending { it.voteCount },
+            newMovies = movies.sortedByDescending { it.releaseDate },
+            featuredMovies = movies.sortedByDescending { it.rating },
+            trendingSeries = series.sortedByDescending { it.voteCount },
+            newSeries = series.sortedByDescending { it.releaseDate },
+            featuredSeries = series.sortedByDescending { it.rating },
             newReleases = items.sortedByDescending { it.releaseDate },
-            popularSeries = items.filter { it.mediaType == MediaType.TV },
+            popularSeries = series,
             animeAndKDrama = items.filter { it.isAnime || it.isKDrama },
             isLiveTmdb = false
         )

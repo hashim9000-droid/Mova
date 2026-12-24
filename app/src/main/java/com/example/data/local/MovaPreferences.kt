@@ -21,7 +21,6 @@ private val Context.movaDataStore: DataStore<Preferences> by preferencesDataStor
 
 data class PersistedSnapshot(
     val languageMode: String = "auto", // auto, en, ar
-    val tmdbApiKey: String = "",
     val myList: List<MediaItem> = emptyList(),
     val downloads: List<DownloadItem> = emptyList(),
     val interests: Set<String> = setOf("Action", "Sci-Fi", "Thriller"),
@@ -55,7 +54,6 @@ class MovaPreferences(private val context: Context) {
 
     private object Keys {
         val LANG_MODE = stringPreferencesKey("language_mode")
-        val TMDB_KEY = stringPreferencesKey("tmdb_api_key")
         val MY_LIST = stringPreferencesKey("my_list_json")
         val DOWNLOADS = stringPreferencesKey("downloads_json")
         val INTERESTS = stringSetPreferencesKey("interests")
@@ -69,7 +67,6 @@ class MovaPreferences(private val context: Context) {
     val snapshotFlow: Flow<PersistedSnapshot> = context.movaDataStore.data.map { prefs ->
         PersistedSnapshot(
             languageMode = prefs[Keys.LANG_MODE] ?: "auto",
-            tmdbApiKey = prefs[Keys.TMDB_KEY] ?: "",
             myList = runCatching {
                 prefs[Keys.MY_LIST]?.let { mediaListAdapter.fromJson(it) }
             }.getOrNull().orEmpty(),
@@ -95,10 +92,6 @@ class MovaPreferences(private val context: Context) {
 
     suspend fun saveLanguageMode(mode: String) {
         context.movaDataStore.edit { it[Keys.LANG_MODE] = mode }
-    }
-
-    suspend fun saveTmdbApiKey(key: String) {
-        context.movaDataStore.edit { it[Keys.TMDB_KEY] = key.trim() }
     }
 
     suspend fun saveMyList(list: List<MediaItem>) {

@@ -13,6 +13,7 @@ import com.example.data.firebase.CountryStat
 import com.example.data.firebase.LegalDocRecord
 import com.example.data.firebase.PRIMARY_ADMIN_EMAIL
 import com.example.data.firebase.TmdbRemoteConfig
+import com.example.data.mock.MockCatalog
 import com.example.data.remote.TMDB_IMAGE_ORIGINAL
 import com.example.data.remote.TMDB_IMAGE_W500
 import com.example.data.remote.TmdbClient
@@ -79,6 +80,10 @@ data class AdminUiState(
     val tmdbTestResult: TmdbConnectionResult? = null,
     val tmdbImportResults: List<TmdbMediaDto> = emptyList(),
     val isSearchingTmdb: Boolean = false,
+    val isBatchImporting: Boolean = false,
+    val batchImportProgress: Float = 0f,
+    val batchImportSummary: String? = null,
+    val batchImportSuccess: Boolean? = null,
     val statusBanner: String? = null
 )
 
@@ -424,6 +429,304 @@ class AdminViewModel(
 
     fun dtoToPosterUrl(path: String?): String = if (path.isNullOrBlank()) "" else "$TMDB_IMAGE_W500$path"
     fun dtoToBackdropUrl(path: String?): String = if (path.isNullOrBlank()) "" else "$TMDB_IMAGE_ORIGINAL$path"
+
+    fun clearBatchImportSummary() {
+        _uiState.update { it.copy(batchImportSummary = null, batchImportSuccess = null) }
+    }
+
+    private fun buildTmdbImageUrl(size: String, path: String?): String {
+        if (path.isNullOrBlank() || !path.startsWith("/")) return ""
+        val allowedSizes = setOf("w342", "w500", "w780", "original")
+        val safeSize = if (size in allowedSizes) size else "w500"
+        return "https://image.tmdb.org/t/p/$safeSize$path"
+    }
+
+    private fun mapMovieGenreToTvGenre(genreId: Int): Int = when (genreId) {
+        28, 12 -> 10759 // Action & Adventure
+        14, 878 -> 10765 // Sci-Fi & Fantasy
+        27, 53 -> 9648 // Closest TV suspense/mystery genre
+        10749 -> 18 // Drama fallback for Romance TV
+        else -> genreId
+    }
+
+    private fun mapGenreNames(genreIds: List<Int>?): List<String> {
+        if (genreIds.isNullOrEmpty()) return emptyList()
+        val lookup = MockCatalog.genres.associate { it.id to it.nameEn } + mapOf(
+            10759 to "Action & Adventure",
+            10765 to "Sci-Fi & Fantasy"
+        )
+        return genreIds.mapNotNull { lookup[it] }.distinct().take(12)
+    }
+
+    fun batchImportFromTmdb(
+        apiKeyOverride: String,
+        mediaType: String,
+        year: Int?,
+        genreId: Int?,
+        limit: Int,
+        status: String,
+        isArabic: Boolean = false
+    ) {
+        if (_uiState.value.isBatchImporting) return
+
+        val key = apiKeyOverride.ifBlank { _uiState.value.tmdbConfig.apiKey }
+            .ifBlank { initialTmdbApiKey }
+            .trim()
+        if (key.isBlank()) {
+            val msg = if (isArabic) "أدخل مفتاح TMDB API أولاً في الأعلى" else "Enter a TMDB API key first"
+            _uiState.update { it.copy(batchImportSummary = msg, batchImportSuccess = false) }
+            showBanner(msg)
+            return
+        }
+
+        if (year != null && year !in 1900..2035) {
+            val msg = if (isArabic) "السنة يجب أن تكون بين 1900 و 2035" else "Year must be between 1900 and 2035"
+            _uiState.update { it.copy(batchImportSummary = msg, batchImportSuccess = false) }
+            showBanner(msg)
+            return
+        }
+
+        val safeLimit = limit.coerceIn(1, 40)
+        val safeStatus = if (status == "draft") "draft" else "published"
+        val cfg = _uiState.value.tmdbConfig
+        val existingIds = _uiState.value.contents.mapTo(mutableSetOf()) { it.id }
+        val existingTmdbKeys = _uiState.value.contents
+            .filter { it.tmdbId > 0L }
+            .mapTo(mutableSetOf()) { "${it.type}_${it.tmdbId}" }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isBatchImporting = true,
+                    batchImportProgress = 0.08f,
+                    batchImportSummary = null,
+                    batchImportSuccess = null
+                )
+            }
+
+            try {
+                val (candidates, skippedDuplicates) = withContext(Dispatchers.IO) {
+                    val fetchMovies = mediaType == "movie" || mediaType == "both"
+                    val fetchTv = mediaType == "tv" || mediaType == "both"
+                    val movieTarget = if (fetchMovies && fetchTv) (safeLimit + 1) / 2 else safeLimit
+                    val tvTarget = if (fetchMovies && fetchTv) safeLimit / 2 else safeLimit
+
+                    val gathered = mutableListOf<AdminContentRecord>()
+                    var skipped = 0
+
+                    if (fetchMovies) {
+                        val enMovies = TmdbClient.api.discoverMovies(
+                            apiKey = key,
+                            language = "en-US",
+                            sortBy = "popularity.desc",
+                            withGenres = genreId?.toString(),
+                            year = year
+                        ).results
+                        val arMoviesById = runCatching {
+                            TmdbClient.api.discoverMovies(
+                                apiKey = key,
+                                language = "ar-SA",
+                                sortBy = "popularity.desc",
+                                withGenres = genreId?.toString(),
+                                year = year
+                            ).results.associateBy { it.id }
+                        }.getOrDefault(emptyMap())
+
+                        var addedForMovies = 0
+                        for (dto in enMovies) {
+                            if (addedForMovies >= movieTarget) break
+                            val docId = "movie_${dto.id}"
+                            if (docId in existingIds || docId in existingTmdbKeys) {
+                                skipped++
+                                continue
+                            }
+                            val titleEn = (dto.title ?: dto.originalTitle ?: "").trim().take(200)
+                            if (titleEn.isBlank()) continue
+                            val arDto = arMoviesById[dto.id]
+                            val titleAr = (arDto?.title ?: titleEn).trim().take(200)
+                            val parsedYear = dto.releaseDate?.take(4)?.toLongOrNull()
+                                ?: year?.toLong()
+                                ?: 2026L
+                            val rating = (dto.voteAverage ?: 0.0).coerceIn(0.0, 10.0)
+                            gathered += AdminContentRecord(
+                                id = docId,
+                                tmdbId = dto.id.toLong(),
+                                type = "movie",
+                                title = titleEn,
+                                titleAr = titleAr,
+                                overview = dto.overview.orEmpty().trim().take(4000),
+                                overviewAr = arDto?.overview.orEmpty().trim().take(4000),
+                                posterUrl = buildTmdbImageUrl(cfg.posterSize, dto.posterPath),
+                                backdropUrl = buildTmdbImageUrl(cfg.backdropSize, dto.backdropPath),
+                                releaseYear = parsedYear.coerceIn(1900L, 2035L),
+                                rating = rating,
+                                genres = mapGenreNames(dto.genreIds),
+                                country = dto.originCountry?.firstOrNull()?.take(80) ?: "US",
+                                isFeatured = rating >= 8.0,
+                                status = safeStatus,
+                                seasonCount = 0L
+                            )
+                            addedForMovies++
+                        }
+                    }
+
+                    if (fetchTv) {
+                        val tvGenreParam = genreId?.let { mapMovieGenreToTvGenre(it).toString() }
+                        val enTv = TmdbClient.api.discoverTv(
+                            apiKey = key,
+                            language = "en-US",
+                            sortBy = "popularity.desc",
+                            withGenres = tvGenreParam,
+                            year = year
+                        ).results
+                        val arTvById = runCatching {
+                            TmdbClient.api.discoverTv(
+                                apiKey = key,
+                                language = "ar-SA",
+                                sortBy = "popularity.desc",
+                                withGenres = tvGenreParam,
+                                year = year
+                            ).results.associateBy { it.id }
+                        }.getOrDefault(emptyMap())
+
+                        var addedForTv = 0
+                        for (dto in enTv) {
+                            if (addedForTv >= tvTarget) break
+                            val docId = "tv_${dto.id}"
+                            if (docId in existingIds || docId in existingTmdbKeys) {
+                                skipped++
+                                continue
+                            }
+                            val titleEn = (dto.name ?: dto.originalName ?: "").trim().take(200)
+                            if (titleEn.isBlank()) continue
+                            val arDto = arTvById[dto.id]
+                            val titleAr = (arDto?.name ?: titleEn).trim().take(200)
+                            val parsedYear = dto.firstAirDate?.take(4)?.toLongOrNull()
+                                ?: year?.toLong()
+                                ?: 2026L
+                            val rating = (dto.voteAverage ?: 0.0).coerceIn(0.0, 10.0)
+                            gathered += AdminContentRecord(
+                                id = docId,
+                                tmdbId = dto.id.toLong(),
+                                type = "tv",
+                                title = titleEn,
+                                titleAr = titleAr,
+                                overview = dto.overview.orEmpty().trim().take(4000),
+                                overviewAr = arDto?.overview.orEmpty().trim().take(4000),
+                                posterUrl = buildTmdbImageUrl(cfg.posterSize, dto.posterPath),
+                                backdropUrl = buildTmdbImageUrl(cfg.backdropSize, dto.backdropPath),
+                                releaseYear = parsedYear.coerceIn(1900L, 2035L),
+                                rating = rating,
+                                genres = mapGenreNames(dto.genreIds),
+                                country = dto.originCountry?.firstOrNull()?.take(80) ?: "US",
+                                isFeatured = rating >= 8.0,
+                                status = safeStatus,
+                                seasonCount = 1L
+                            )
+                            addedForTv++
+                        }
+                    }
+
+                    gathered to skipped
+                }
+
+                if (candidates.isEmpty()) {
+                    val msg = if (skippedDuplicates > 0) {
+                        if (isArabic) "جميع النتائج ($skippedDuplicates) موجودة مسبقاً في التطبيق"
+                        else "All $skippedDuplicates matching title(s) are already imported"
+                    } else {
+                        if (isArabic) "لم يتم العثور على نتائج مطابقة للسنة والنوع المحددين"
+                        else "No matching titles found for the selected year and genre"
+                    }
+                    _uiState.update {
+                        it.copy(
+                            isBatchImporting = false,
+                            batchImportProgress = 1f,
+                            batchImportSummary = msg,
+                            batchImportSuccess = skippedDuplicates > 0
+                        )
+                    }
+                    showBanner(msg)
+                    return@launch
+                }
+
+                _uiState.update { it.copy(batchImportProgress = 0.25f) }
+
+                val savedRecords = mutableListOf<AdminContentRecord>()
+                var failedCount = 0
+                val isAdmin = _uiState.value.isVerifiedAdmin
+
+                candidates.forEachIndexed { index, record ->
+                    if (isAdmin) {
+                        val res = repository.saveContent(record, isNew = true)
+                        if (res.isSuccess) {
+                            savedRecords += record
+                        } else {
+                            failedCount++
+                        }
+                    } else {
+                        savedRecords += record
+                    }
+                    val progress = 0.25f + 0.75f * ((index + 1).toFloat() / candidates.size.toFloat())
+                    _uiState.update { it.copy(batchImportProgress = progress.coerceIn(0f, 1f)) }
+                }
+
+                if (!isAdmin && savedRecords.isNotEmpty()) {
+                    pushLocalLog(
+                        "Batch TMDB Import",
+                        "tmdb",
+                        "Imported ${savedRecords.size} ($mediaType, year=${year ?: "all"}, genre=${genreId ?: "all"})"
+                    )
+                }
+
+                val summary = if (isArabic) {
+                    buildString {
+                        append("تمت إضافة ${savedRecords.size} عمل جديد")
+                        if (skippedDuplicates > 0) append(" • تم تخطي $skippedDuplicates مكرر")
+                        if (failedCount > 0) append(" • فشل $failedCount")
+                        if (!isAdmin) append(" (وضع العرض)")
+                    }
+                } else {
+                    buildString {
+                        append("Imported ${savedRecords.size} new title(s)")
+                        if (skippedDuplicates > 0) append(" • $skippedDuplicates skipped as duplicates")
+                        if (failedCount > 0) append(" • $failedCount failed")
+                        if (!isAdmin) append(" (Demo)")
+                    }
+                }
+
+                _uiState.update { state ->
+                    val currentIds = state.contents.mapTo(mutableSetOf()) { it.id }
+                    val uniqueAdded = savedRecords.filterNot { it.id in currentIds }
+                    state.copy(
+                        isBatchImporting = false,
+                        batchImportProgress = 1f,
+                        contents = uniqueAdded + state.contents,
+                        batchImportSummary = summary,
+                        batchImportSuccess = savedRecords.isNotEmpty()
+                    )
+                }
+                showBanner(summary)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = if (isArabic) {
+                    "فشل الاستيراد من TMDB: ${e.localizedMessage ?: "خطأ في الاتصال"}"
+                } else {
+                    "TMDB batch import failed: ${e.localizedMessage ?: "Connection error"}"
+                }
+                _uiState.update {
+                    it.copy(
+                        isBatchImporting = false,
+                        batchImportProgress = 0f,
+                        batchImportSummary = msg,
+                        batchImportSuccess = false
+                    )
+                }
+                showBanner(msg)
+            }
+        }
+    }
 
     fun testTmdbConnection(apiKey: String) {
         val key = apiKey.trim()

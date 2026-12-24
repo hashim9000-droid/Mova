@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -97,8 +98,11 @@ fun VideoPlayerOverlay(
 ) {
     val s = LocalMovaStrings.current
     val context = LocalContext.current
-    val hasYoutube = !request.youtubeKey.isNullOrBlank()
-    var useYoutubeMode by remember(request.youtubeKey) { mutableStateOf(hasYoutube) }
+    val validYoutubeKey = remember(request.youtubeKey) {
+        request.youtubeKey?.trim()?.takeIf { SAFE_YOUTUBE_KEY_REGEX.matches(it) }
+    }
+    val hasYoutube = validYoutubeKey != null
+    var useYoutubeMode by remember(validYoutubeKey) { mutableStateOf(hasYoutube) }
     var isPlaying by remember { mutableStateOf(true) }
     var isLocked by remember { mutableStateOf(false) }
     var showControls by remember { mutableStateOf(true) }
@@ -135,8 +139,8 @@ fun VideoPlayerOverlay(
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        if (useYoutubeMode && hasYoutube) {
-            val ytKey = request.youtubeKey.orEmpty()
+        if (useYoutubeMode && validYoutubeKey != null) {
+            val ytKey = validYoutubeKey
             val html = remember(ytKey) {
                 """
                 <!DOCTYPE html>
@@ -157,9 +161,19 @@ fun VideoPlayerOverlay(
                     WebView(ctx).apply {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
                         settings.mediaPlaybackRequiresUserGesture = false
                         webChromeClient = WebChromeClient()
-                        webViewClient = WebViewClient()
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): Boolean {
+                                val uri = request?.url ?: return true
+                                return !isAllowedYoutubeUri(uri)
+                            }
+                        }
                         loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "utf-8", null)
                     }
                 },
@@ -168,6 +182,10 @@ fun VideoPlayerOverlay(
                         view.tag = ytKey
                         view.loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "utf-8", null)
                     }
+                },
+                onRelease = { view ->
+                    view.stopLoading()
+                    view.destroy()
                 },
                 modifier = Modifier
                     .fillMaxSize()
@@ -272,10 +290,11 @@ fun VideoPlayerOverlay(
                             )
                         }
                         IconButton(onClick = {
+                            val key = validYoutubeKey ?: return@IconButton
                             runCatching {
                                 val intent = Intent(
                                     Intent.ACTION_VIEW,
-                                    Uri.parse("https://www.youtube.com/watch?v=${request.youtubeKey}")
+                                    Uri.parse("https://www.youtube.com/watch?v=$key")
                                 )
                                 context.startActivity(intent)
                             }
@@ -572,4 +591,12 @@ private fun formatTime(totalSeconds: Int): String {
     val s = totalSeconds % 60
     return if (h > 0) String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s)
     else String.format(java.util.Locale.US, "%02d:%02d", m, s)
+}
+
+private val SAFE_YOUTUBE_KEY_REGEX = Regex("^[A-Za-z0-9_-]{6,20}$")
+private val ALLOWED_YOUTUBE_HOSTS = setOf("youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtube-nocookie.com")
+
+private fun isAllowedYoutubeUri(uri: Uri): Boolean {
+    return uri.scheme.equals("https", ignoreCase = true) &&
+        uri.host?.lowercase() in ALLOWED_YOUTUBE_HOSTS
 }

@@ -486,20 +486,6 @@ class MovaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { prefs.saveLanguageMode(mode) }
     }
 
-    fun saveTmdbApiKey(key: String) {
-        viewModelScope.launch {
-            prefs.saveTmdbApiKey(key)
-            val ar = _uiState.value.activeLanguage == AppLanguage.AR
-            showToast(
-                if (key.isBlank()) {
-                    if (ar) "تم التحويل للكتالوج التجريبي" else "Switched to demo catalog"
-                } else {
-                    if (ar) "تم حفظ مفتاح TMDB" else "TMDB API key saved"
-                }
-            )
-        }
-    }
-
     fun saveInterests(interests: Set<String>) {
         viewModelScope.launch {
             prefs.saveInterests(interests)

@@ -190,92 +190,157 @@ fun HomeScreen(
             }
         }
 
-        // New Releases
+        // Trending Movies
         item {
-            SectionHeader(
-                title = s.newReleasesTitle,
+            HomeCarouselSection(
+                title = s.trendingMoviesTitle,
                 actionLabel = s.seeAll,
-                onAction = { feed?.let { onSeeAll(s.newReleasesTitle, it.newReleases) } }
+                items = feed?.trendingMovies.orEmpty(),
+                keyPrefix = "tr_mov",
+                isLoading = isLoading && feed == null,
+                showAd = showHomeAds,
+                placementKey = "home_trending_movies",
+                adUnitId = resolvedBannerUnitId,
+                onMediaClick = onMediaClick,
+                onSeeAll = { feed?.let { onSeeAll(s.trendingMoviesTitle, it.trendingMovies) } }
             )
-            Spacer(modifier = Modifier.height(12.dp))
-            if (isLoading && feed == null) {
-                ShimmerRow()
-            } else {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(feed?.newReleases.orEmpty(), key = { "new_${it.key}" }) { item ->
-                        MediaPosterCard(
-                            item = item,
-                            onClick = { onMediaClick(item) }
-                        )
-                    }
-                }
-            }
-            if (showHomeAds) {
-                Spacer(modifier = Modifier.height(16.dp))
-                AdMobBannerCard(placementKey = "home_new_releases", adUnitId = resolvedBannerUnitId)
-            }
         }
 
-        // Popular TV Series
+        // New Movies
         item {
-            SectionHeader(
-                title = s.popularSeriesTitle,
+            HomeCarouselSection(
+                title = s.newMoviesTitle,
                 actionLabel = s.seeAll,
-                onAction = { feed?.let { onSeeAll(s.popularSeriesTitle, it.popularSeries) } }
+                items = feed?.newMovies.orEmpty(),
+                keyPrefix = "new_mov",
+                isLoading = isLoading && feed == null,
+                showAd = showHomeAds,
+                placementKey = "home_new_movies",
+                adUnitId = resolvedBannerUnitId,
+                onMediaClick = onMediaClick,
+                onSeeAll = { feed?.let { onSeeAll(s.newMoviesTitle, it.newMovies) } }
             )
-            Spacer(modifier = Modifier.height(12.dp))
-            if (isLoading && feed == null) {
-                ShimmerRow()
-            } else {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(feed?.popularSeries.orEmpty(), key = { "tv_${it.key}" }) { item ->
-                        MediaPosterCard(
-                            item = item,
-                            onClick = { onMediaClick(item) }
-                        )
-                    }
-                }
-            }
-            if (showHomeAds) {
-                Spacer(modifier = Modifier.height(16.dp))
-                AdMobBannerCard(placementKey = "home_popular_tv", adUnitId = resolvedBannerUnitId)
-            }
+        }
+
+        // Featured Movies
+        item {
+            HomeCarouselSection(
+                title = s.featuredMoviesTitle,
+                actionLabel = s.seeAll,
+                items = feed?.featuredMovies.orEmpty(),
+                keyPrefix = "feat_mov",
+                isLoading = isLoading && feed == null,
+                showAd = showHomeAds,
+                placementKey = "home_featured_movies",
+                adUnitId = resolvedBannerUnitId,
+                onMediaClick = onMediaClick,
+                onSeeAll = { feed?.let { onSeeAll(s.featuredMoviesTitle, it.featuredMovies) } }
+            )
+        }
+
+        // Trending Series
+        item {
+            HomeCarouselSection(
+                title = s.trendingSeriesTitle,
+                actionLabel = s.seeAll,
+                items = feed?.trendingSeries.orEmpty(),
+                keyPrefix = "tr_tv",
+                isLoading = isLoading && feed == null,
+                showAd = showHomeAds,
+                placementKey = "home_trending_series",
+                adUnitId = resolvedBannerUnitId,
+                onMediaClick = onMediaClick,
+                onSeeAll = { feed?.let { onSeeAll(s.trendingSeriesTitle, it.trendingSeries) } }
+            )
+        }
+
+        // New Series
+        item {
+            HomeCarouselSection(
+                title = s.newSeriesTitle,
+                actionLabel = s.seeAll,
+                items = feed?.newSeries.orEmpty(),
+                keyPrefix = "new_tv",
+                isLoading = isLoading && feed == null,
+                showAd = showHomeAds,
+                placementKey = "home_new_series",
+                adUnitId = resolvedBannerUnitId,
+                onMediaClick = onMediaClick,
+                onSeeAll = { feed?.let { onSeeAll(s.newSeriesTitle, it.newSeries) } }
+            )
+        }
+
+        // Featured Series
+        item {
+            HomeCarouselSection(
+                title = s.featuredSeriesTitle,
+                actionLabel = s.seeAll,
+                items = feed?.featuredSeries.orEmpty(),
+                keyPrefix = "feat_tv",
+                isLoading = isLoading && feed == null,
+                showAd = showHomeAds,
+                placementKey = "home_featured_series",
+                adUnitId = resolvedBannerUnitId,
+                onMediaClick = onMediaClick,
+                onSeeAll = { feed?.let { onSeeAll(s.featuredSeriesTitle, it.featuredSeries) } }
+            )
         }
 
         // Trending Anime & K-Drama
         item {
-            SectionHeader(
+            HomeCarouselSection(
                 title = s.animeKDramaTitle,
                 actionLabel = s.seeAll,
-                onAction = { feed?.let { onSeeAll(s.animeKDramaTitle, it.animeAndKDrama) } }
+                items = feed?.animeAndKDrama.orEmpty(),
+                keyPrefix = "ak",
+                isLoading = isLoading && feed == null,
+                showAd = showHomeAds,
+                placementKey = "home_anime_kdrama",
+                adUnitId = resolvedBannerUnitId,
+                onMediaClick = onMediaClick,
+                onSeeAll = { feed?.let { onSeeAll(s.animeKDramaTitle, it.animeAndKDrama) } }
             )
-            Spacer(modifier = Modifier.height(12.dp))
-            if (isLoading && feed == null) {
-                ShimmerRow()
-            } else {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(feed?.animeAndKDrama.orEmpty(), key = { "ak_${it.key}" }) { item ->
-                        MediaPosterCard(
-                            item = item,
-                            onClick = { onMediaClick(item) }
-                        )
-                    }
-                }
-            }
-            if (showHomeAds) {
-                Spacer(modifier = Modifier.height(16.dp))
-                AdMobBannerCard(placementKey = "home_anime_kdrama", adUnitId = resolvedBannerUnitId)
+        }
+    }
+}
+
+@Composable
+private fun HomeCarouselSection(
+    title: String,
+    actionLabel: String,
+    items: List<MediaItem>,
+    keyPrefix: String,
+    isLoading: Boolean,
+    showAd: Boolean,
+    placementKey: String,
+    adUnitId: String,
+    onMediaClick: (MediaItem) -> Unit,
+    onSeeAll: () -> Unit
+) {
+    SectionHeader(
+        title = title,
+        actionLabel = actionLabel,
+        onAction = onSeeAll
+    )
+    Spacer(modifier = Modifier.height(12.dp))
+    if (isLoading) {
+        ShimmerRow()
+    } else {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(items, key = { "${keyPrefix}_${it.key}" }) { item ->
+                MediaPosterCard(
+                    item = item,
+                    onClick = { onMediaClick(item) }
+                )
             }
         }
+    }
+    if (showAd) {
+        Spacer(modifier = Modifier.height(16.dp))
+        AdMobBannerCard(placementKey = placementKey, adUnitId = adUnitId)
     }
 }
 
