@@ -1,0 +1,220 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Helper Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'hashim.neama.996zx@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.deviceType in ['android_phone', 'android_tablet', 'ios', 'web'] &&
+        data.status in ['active', 'banned'] &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 80)) &&
+        (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 6)) &&
+        (!('appVersion' in data) || (data.appVersion is string && data.appVersion.size() <= 24)) &&
+        (!('isPremium' in data) || data.isPremium is bool) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.lastActiveAt is timestamp && data.lastActiveAt <= request.time;
+    }
+
+    function isValidContentItem(data) {
+      return data.type in ['movie', 'tv'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.status in ['published', 'draft'] &&
+        data.releaseYear is int && data.releaseYear >= 1900 && data.releaseYear <= 2035 &&
+        data.rating is number && data.rating >= 0 && data.rating <= 10 &&
+        (!('tmdbId' in data) || data.tmdbId is int) &&
+        (!('titleAr' in data) || (data.titleAr is string && data.titleAr.size() <= 200)) &&
+        (!('overview' in data) || (data.overview is string && data.overview.size() <= 4000)) &&
+        (!('overviewAr' in data) || (data.overviewAr is string && data.overviewAr.size() <= 4000)) &&
+        (!('posterUrl' in data) || (data.posterUrl is string && data.posterUrl.size() <= 600)) &&
+        (!('backdropUrl' in data) || (data.backdropUrl is string && data.backdropUrl.size() <= 600)) &&
+        (!('genres' in data) || (data.genres is list && data.genres.size() <= 12 && (data.genres.size() == 0 || data.genres[0] is string))) &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 80)) &&
+        (!('streamUrl' in data) || (data.streamUrl is string && data.streamUrl.size() <= 600)) &&
+        (!('trailerUrl' in data) || (data.trailerUrl is string && data.trailerUrl.size() <= 600)) &&
+        (!('isFeatured' in data) || data.isFeatured is bool) &&
+        (!('seasonCount' in data) || (data.seasonCount is int && data.seasonCount >= 0 && data.seasonCount <= 100)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdmobConfig(data) {
+      return data.enabled is bool &&
+        data.testMode is bool &&
+        data.bannerId is string && data.bannerId.size() <= 128 &&
+        (!('androidAppId' in data) || (data.androidAppId is string && data.androidAppId.size() <= 128)) &&
+        (!('iosAppId' in data) || (data.iosAppId is string && data.iosAppId.size() <= 128)) &&
+        (!('interstitialId' in data) || (data.interstitialId is string && data.interstitialId.size() <= 128)) &&
+        (!('rewardedId' in data) || (data.rewardedId is string && data.rewardedId.size() <= 128)) &&
+        (!('appOpenId' in data) || (data.appOpenId is string && data.appOpenId.size() <= 128)) &&
+        (!('nativeId' in data) || (data.nativeId is string && data.nativeId.size() <= 128)) &&
+        (!('homeBanner' in data) || data.homeBanner is bool) &&
+        (!('playerInterstitial' in data) || data.playerInterstitial is bool) &&
+        (!('downloadRewarded' in data) || data.downloadRewarded is bool) &&
+        (!('exploreNative' in data) || data.exploreNative is bool) &&
+        (!('interstitialFrequencyMinutes' in data) || (data.interstitialFrequencyMinutes is int && data.interstitialFrequencyMinutes >= 1 && data.interstitialFrequencyMinutes <= 120)) &&
+        (!('rewardedUnlockHours' in data) || (data.rewardedUnlockHours is int && data.rewardedUnlockHours >= 1 && data.rewardedUnlockHours <= 168)) &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTmdbConfig(data) {
+      return data.defaultLanguage is string && data.defaultLanguage.size() >= 2 && data.defaultLanguage.size() <= 16 &&
+        data.posterSize is string && data.posterSize.size() <= 20 &&
+        data.backdropSize is string && data.backdropSize.size() <= 20 &&
+        (!('apiKey' in data) || (data.apiKey is string && data.apiKey.size() <= 256)) &&
+        (!('fallbackLanguage' in data) || (data.fallbackLanguage is string && data.fallbackLanguage.size() <= 16)) &&
+        (!('autoDetectLanguage' in data) || data.autoDetectLanguage is bool) &&
+        (!('includeAdult' in data) || data.includeAdult is bool) &&
+        (!('minRating' in data) || (data.minRating is number && data.minRating >= 0 && data.minRating <= 10)) &&
+        (!('preferredRegions' in data) || (data.preferredRegions is list && data.preferredRegions.size() <= 20 && (data.preferredRegions.size() == 0 || data.preferredRegions[0] is string))) &&
+        (!('autoSyncEnabled' in data) || data.autoSyncEnabled is bool) &&
+        (!('syncIntervalHours' in data) || (data.syncIntervalHours is int && data.syncIntervalHours >= 1 && data.syncIntervalHours <= 168)) &&
+        (!('cacheTtlMinutes' in data) || (data.cacheTtlMinutes is int && data.cacheTtlMinutes >= 5 && data.cacheTtlMinutes <= 1440)) &&
+        (!('showAttribution' in data) || data.showAttribution is bool) &&
+        (!('lastSyncedAt' in data) || (data.lastSyncedAt is timestamp && data.lastSyncedAt <= request.time)) &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLegalDoc(data) {
+      return data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 200 &&
+        data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 200 &&
+        data.contentEn is string && data.contentEn.size() <= 50000 &&
+        data.contentAr is string && data.contentAr.size() <= 50000 &&
+        data.version is string && data.version.size() >= 1 && data.version.size() <= 24 &&
+        data.isPublished is bool &&
+        (!('notifyUsers' in data) || data.notifyUsers is bool) &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160)) &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPresence(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.online is bool &&
+        data.deviceType in ['android_phone', 'android_tablet', 'ios', 'web'] &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 80)) &&
+        (!('activity' in data) || data.activity in ['watching', 'browsing']) &&
+        data.lastSeen is timestamp && data.lastSeen <= request.time;
+    }
+
+    function isValidActivityLog(data) {
+      return data.action is string && data.action.size() >= 1 && data.action.size() <= 120 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.actor is string && data.actor.size() >= 1 && data.actor.size() <= 160 &&
+        (!('detail' in data) || (data.detail is string && data.detail.size() <= 400)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // ---- Collection Match Rules ----
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list, write: if false; // Managed strictly via Firebase Console
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'active' &&
+        (!('isPremium' in incoming()) || incoming().isPremium == false) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'email', 'deviceType', 'status', 'createdAt', 'lastActiveAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'country', 'countryCode', 'deviceType', 'appVersion', 'isPremium', 'status', 'createdAt', 'lastActiveAt']) &&
+        isValidUserRecord(incoming());
+      allow update: if isValidId(userId) && isValidUserRecord(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'country', 'countryCode', 'deviceType', 'appVersion', 'isPremium', 'status', 'lastActiveAt'])) ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'country', 'countryCode', 'deviceType', 'appVersion', 'lastActiveAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /contents/{contentId} {
+      allow get: if isValidId(contentId) && isSignedIn() && (existing().status == 'published' || isAdmin());
+      allow list: if isSignedIn() && (resource.data.status == 'published' || isAdmin());
+      allow create: if isValidId(contentId) && isAdmin() &&
+        incoming().keys().hasAll(['type', 'title', 'status', 'releaseYear', 'rating', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['tmdbId', 'type', 'title', 'titleAr', 'overview', 'overviewAr', 'posterUrl', 'backdropUrl', 'releaseYear', 'rating', 'genres', 'country', 'streamUrl', 'trailerUrl', 'isFeatured', 'status', 'seasonCount', 'createdAt', 'updatedAt']) &&
+        isValidContentItem(incoming());
+      allow update: if isValidId(contentId) && isAdmin() && isValidContentItem(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['tmdbId', 'type', 'title', 'titleAr', 'overview', 'overviewAr', 'posterUrl', 'backdropUrl', 'releaseYear', 'rating', 'genres', 'country', 'streamUrl', 'trailerUrl', 'isFeatured', 'status', 'seasonCount', 'updatedAt']);
+      allow delete: if isValidId(contentId) && isAdmin();
+    }
+
+    match /app_config/admob {
+      allow get: if isSignedIn();
+      allow create: if isAdmin() && isValidAdmobConfig(incoming()) &&
+        incoming().keys().hasAll(['enabled', 'testMode', 'bannerId', 'updatedAt']) &&
+        incoming().keys().hasOnly(['enabled', 'testMode', 'androidAppId', 'iosAppId', 'bannerId', 'interstitialId', 'rewardedId', 'appOpenId', 'nativeId', 'homeBanner', 'playerInterstitial', 'downloadRewarded', 'exploreNative', 'interstitialFrequencyMinutes', 'rewardedUnlockHours', 'updatedAt']);
+      allow update: if isAdmin() && isValidAdmobConfig(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'testMode', 'androidAppId', 'iosAppId', 'bannerId', 'interstitialId', 'rewardedId', 'appOpenId', 'nativeId', 'homeBanner', 'playerInterstitial', 'downloadRewarded', 'exploreNative', 'interstitialFrequencyMinutes', 'rewardedUnlockHours', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /app_config/tmdb {
+      allow get: if isSignedIn();
+      allow create: if isAdmin() && isValidTmdbConfig(incoming()) &&
+        incoming().keys().hasAll(['defaultLanguage', 'posterSize', 'backdropSize', 'updatedAt']) &&
+        incoming().keys().hasOnly(['apiKey', 'defaultLanguage', 'fallbackLanguage', 'autoDetectLanguage', 'posterSize', 'backdropSize', 'includeAdult', 'minRating', 'preferredRegions', 'autoSyncEnabled', 'syncIntervalHours', 'cacheTtlMinutes', 'showAttribution', 'lastSyncedAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidTmdbConfig(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['apiKey', 'defaultLanguage', 'fallbackLanguage', 'autoDetectLanguage', 'posterSize', 'backdropSize', 'includeAdult', 'minRating', 'preferredRegions', 'autoSyncEnabled', 'syncIntervalHours', 'cacheTtlMinutes', 'showAttribution', 'lastSyncedAt', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /legal_docs/{docId} {
+      allow get: if docId in ['privacy_policy', 'terms_of_service'] && isSignedIn() && (existing().isPublished == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.isPublished == true || isAdmin());
+      allow create: if docId in ['privacy_policy', 'terms_of_service'] && isAdmin() && isValidLegalDoc(incoming()) &&
+        incoming().keys().hasAll(['titleEn', 'titleAr', 'contentEn', 'contentAr', 'version', 'isPublished', 'updatedAt']) &&
+        incoming().keys().hasOnly(['titleEn', 'titleAr', 'contentEn', 'contentAr', 'version', 'isPublished', 'notifyUsers', 'updatedBy', 'updatedAt']);
+      allow update: if docId in ['privacy_policy', 'terms_of_service'] && isAdmin() && isValidLegalDoc(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['titleEn', 'titleAr', 'contentEn', 'contentAr', 'version', 'isPublished', 'notifyUsers', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /presence/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId) && incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'online', 'deviceType', 'lastSeen']) &&
+        incoming().keys().hasOnly(['userId', 'online', 'deviceType', 'country', 'activity', 'lastSeen']) &&
+        isValidPresence(incoming());
+      allow update: if isValidId(userId) && isOwner(userId) && isValidPresence(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['online', 'deviceType', 'country', 'activity', 'lastSeen']);
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /activity_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidActivityLog(incoming()) &&
+        incoming().keys().hasAll(['action', 'category', 'actor', 'createdAt']) &&
+        incoming().keys().hasOnly(['action', 'category', 'actor', 'detail', 'createdAt']);
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,161 @@
+{
+  "entities": {
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Authorized admin account entry granting write access to Mova Admin collections.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["admin"] },
+        "email": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["role", "email", "updatedAt"]
+    },
+    "UserRecord": {
+      "title": "UserRecord",
+      "description": "Registered Mova user profile and device metadata (PII protected).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "country": { "type": "string" },
+        "countryCode": { "type": "string" },
+        "deviceType": { "type": "string", "enum": ["android_phone", "android_tablet", "ios", "web"] },
+        "appVersion": { "type": "string" },
+        "isPremium": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "banned"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "lastActiveAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "displayName", "email", "deviceType", "status", "createdAt", "lastActiveAt"]
+    },
+    "ContentItem": {
+      "title": "ContentItem",
+      "description": "Movie or TV series entry managed via Mova Admin.",
+      "type": "object",
+      "properties": {
+        "tmdbId": { "type": "integer" },
+        "type": { "type": "string", "enum": ["movie", "tv"] },
+        "title": { "type": "string" },
+        "titleAr": { "type": "string" },
+        "overview": { "type": "string" },
+        "overviewAr": { "type": "string" },
+        "posterUrl": { "type": "string" },
+        "backdropUrl": { "type": "string" },
+        "releaseYear": { "type": "integer" },
+        "rating": { "type": "number" },
+        "genres": { "type": "array" },
+        "country": { "type": "string" },
+        "streamUrl": { "type": "string" },
+        "trailerUrl": { "type": "string" },
+        "isFeatured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "seasonCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["type", "title", "status", "releaseYear", "rating", "createdAt", "updatedAt"]
+    },
+    "AdmobConfig": {
+      "title": "AdmobConfig",
+      "description": "Remote AdMob configuration pushed from Mova Admin to app_config/admob.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "testMode": { "type": "boolean" },
+        "androidAppId": { "type": "string" },
+        "iosAppId": { "type": "string" },
+        "bannerId": { "type": "string" },
+        "interstitialId": { "type": "string" },
+        "rewardedId": { "type": "string" },
+        "appOpenId": { "type": "string" },
+        "nativeId": { "type": "string" },
+        "homeBanner": { "type": "boolean" },
+        "playerInterstitial": { "type": "boolean" },
+        "downloadRewarded": { "type": "boolean" },
+        "exploreNative": { "type": "boolean" },
+        "interstitialFrequencyMinutes": { "type": "integer" },
+        "rewardedUnlockHours": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["enabled", "testMode", "bannerId", "updatedAt"]
+    },
+    "TmdbConfig": {
+      "title": "TmdbConfig",
+      "description": "Remote TMDB settings pushed from Mova Admin to app_config/tmdb.",
+      "type": "object",
+      "properties": {
+        "apiKey": { "type": "string" },
+        "defaultLanguage": { "type": "string" },
+        "fallbackLanguage": { "type": "string" },
+        "autoDetectLanguage": { "type": "boolean" },
+        "posterSize": { "type": "string" },
+        "backdropSize": { "type": "string" },
+        "includeAdult": { "type": "boolean" },
+        "minRating": { "type": "number" },
+        "preferredRegions": { "type": "array" },
+        "autoSyncEnabled": { "type": "boolean" },
+        "syncIntervalHours": { "type": "integer" },
+        "cacheTtlMinutes": { "type": "integer" },
+        "showAttribution": { "type": "boolean" },
+        "lastSyncedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["defaultLanguage", "posterSize", "backdropSize", "updatedAt"]
+    },
+    "LegalDoc": {
+      "title": "LegalDoc",
+      "description": "Bilingual legal document stored in legal_docs/{docId}.",
+      "type": "object",
+      "properties": {
+        "titleEn": { "type": "string" },
+        "titleAr": { "type": "string" },
+        "contentEn": { "type": "string" },
+        "contentAr": { "type": "string" },
+        "version": { "type": "string" },
+        "isPublished": { "type": "boolean" },
+        "notifyUsers": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["titleEn", "titleAr", "contentEn", "contentAr", "version", "isPublished", "updatedAt"]
+    },
+    "PresenceEntry": {
+      "title": "PresenceEntry",
+      "description": "Live online presence record in Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "online": { "type": "boolean" },
+        "deviceType": { "type": "string", "enum": ["android_phone", "android_tablet", "ios", "web"] },
+        "country": { "type": "string" },
+        "activity": { "type": "string", "enum": ["watching", "browsing"] },
+        "lastSeen": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "online", "deviceType", "lastSeen"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Admin audit trail event.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string" },
+        "category": { "type": "string" },
+        "actor": { "type": "string" },
+        "detail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["action", "category", "actor", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": { "schema": { "$ref": "#/entities/AdminRole" }, "description": "Admin role grants" },
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserRecord" }, "description": "Registered user profiles" },
+    "/contents/{contentId}": { "schema": { "$ref": "#/entities/ContentItem" }, "description": "Movies and TV series library" },
+    "/app_config/{docId}": { "schema": { "$ref": "#/entities/AdmobConfig" }, "description": "Remote app config docs (admob, tmdb)" },
+    "/legal_docs/{docId}": { "schema": { "$ref": "#/entities/LegalDoc" }, "description": "Privacy policy and Terms docs" },
+    "/presence/{userId}": { "schema": { "$ref": "#/entities/PresenceEntry" }, "description": "Realtime online presence" },
+    "/activity_logs/{logId}": { "schema": { "$ref": "#/entities/ActivityLog" }, "description": "Admin activity log feed" }
+  }
+}

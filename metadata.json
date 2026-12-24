@@ -1,0 +1,6 @@
+{
+  "name": "Mova",
+  "description": "Dynamic crimson-and-obsidian movie and TV series streaming app with real TMDB API integration, automatic Arabic/English RTL/LTR localization, offline-ready fallback catalog, video player overlay, downloads, ratings, comments, and premium subscription flow.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
